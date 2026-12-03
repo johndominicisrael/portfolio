@@ -452,16 +452,64 @@ const svg=(k,c='ic')=>`<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke=
 const grid=document.getElementById('grid');
 const TH=id=>`https://drive.google.com/thumbnail?id=${id}&sz=w640`;
 const PV=id=>`https://drive.google.com/file/d/${id}/preview`;
-grid.innerHTML=W.map(([c,t,d,v,ic,g],i)=>`<button class="card" data-r style="transition-delay:${(i%3)*90}ms" data-c="${c}" data-i="${i}">
- <div class="thumb" style="background:linear-gradient(135deg,${g})"><img class="tn" src="${TH(v[0])}" alt="" loading="lazy" onerror="this.remove()"><span class="lbl">${c==='ai'?'AI Video':'Edited'}</span><span class="cnt">${v.length} video${v.length>1?'s':''}</span>${svg(ic)}<span class="play"><svg viewBox="0 0 24 24">${I.play}</svg></span></div>
- <div class="body"><h3>${t}</h3><p>${d}</p><span class="open">Watch videos →</span></div></button>`).join('');
+/* ================= AUTO-SYNC FROM GOOGLE DRIVE =================
+   Paste your Google API key between the quotes below.
+   Then every video you put inside a subfolder of "AI VIDEOS" or
+   "NON AI VIDEOS" shows up on the site automatically.
+   Leave it empty and the site just uses the list above (W). */
+const DRIVE_KEY='';
+const ROOTS={ai:'1yLgI2bK3D2g44jGUTDnGSLoWBOi1HWg0',edit:'1q_cJraiZ6zJ_b1vzYJXik0ClLwP0TPby'}; // AI VIDEOS, NON AI VIDEOS
+const SORT='newest'; // 'newest' = latest upload first · 'name' = by file name (1, 2, 3…)
+// Drive folder name -> which card above it uses (title, text, icon, colours). Any new folder gets its own card automatically.
+const ALIAS={'ai dram film':0,'ai drama':0,'ai film':0,'ai ugc':1,'ai podcast':2,'podcast animation':3,'pixar animation':4,'pixar style animation':4,'song animation':5,'talking object animation':6,'human anatomy animation':7,'skeleton animation':8,'paper animation':9,'ugc':10,'ugc ads':10,'reels':11,'reels short form':11,'short form':11,'long form':12,'real estate':13,'fun run':14,'event fun run':14};
+const PAL=['#7b2ff7,#e08a2c','#0e7c86,#2bc0a8','#c2185b,#ff6f91','#1f6feb,#4fc3f7','#5b8c2a,#b5d334','#ff512f,#dd2476','#283c86,#45a247','#f7971e,#ffd200'];
+const norm=t=>String(t).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+W.forEach((w,i)=>{const k=norm(w[1]);if(!(k in ALIAS))ALIAS[k]=i;});
+const esc=t=>String(t).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const tidy=t=>String(t).toLowerCase().replace(/(^|[\s\/\-])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches,HOV=matchMedia('(hover:hover)').matches;
+const rio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('vis');rio.unobserve(e.target);}}),{threshold:.12,rootMargin:'0px 0px -40px 0px'});
+let LIST=W,curF='all';
+function applyF(){document.querySelectorAll('.card').forEach(el=>el.style.display=(curF==='all'||el.dataset.c===curF)?'':'none');}
+function render(list){LIST=list;
+ grid.innerHTML=list.map(([c,t,d,v,ic,g],i)=>`<button class="card" data-r style="transition-delay:${(i%3)*90}ms" data-c="${c}" data-i="${i}">
+ <div class="thumb" style="background:linear-gradient(135deg,${g})"><img class="tn" src="${TH(v[0])}" alt="" loading="lazy" onerror="this.remove()"><span class="lbl">${c==='ai'?'AI Video':'Edited'}</span><span class="cnt">${v.length} video${v.length>1?'s':''}</span>${svg(I[ic]?ic:'film')}<span class="play"><svg viewBox="0 0 24 24">${I.play}</svg></span></div>
+ <div class="body"><h3>${esc(t)}</h3><p>${esc(d)}</p><span class="open">Watch videos →</span></div></button>`).join('');
+ grid.querySelectorAll('.card').forEach(b=>{b.onclick=()=>openCat(+b.dataset.i);rio.observe(b);
+  if(!RM&&HOV){b.addEventListener('mousemove',e=>{const r=b.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;b.style.transform=`perspective(800px) rotateY(${x*10}deg) rotateX(${-y*10}deg) translateY(-4px)`;});b.addEventListener('mouseleave',()=>{b.style.transform='';});}});
+ applyF();
+ const tot=list.reduce((n,r)=>n+r[3].length,0),st=document.querySelector('.stat b[data-s="+"]');
+ if(st&&list!==W){st.dataset.n=tot;st.textContent=tot+'+';}}
+const API='https://www.googleapis.com/drive/v3/files';
+async function dq(query){let out=[],tok='';
+ do{const ps=new URLSearchParams({q:query,key:DRIVE_KEY,pageSize:'1000',fields:'nextPageToken,files(id,name,parents,createdTime)',orderBy:'createdTime desc'});if(tok)ps.set('pageToken',tok);
+  const r=await fetch(API+'?'+ps);if(!r.ok)throw new Error('Drive API '+r.status+' '+(await r.text()).slice(0,200));
+  const j=await r.json();out=out.concat(j.files||[]);tok=j.nextPageToken||'';}while(tok);return out;}
+async function syncDrive(){
+ const roots=Object.entries(ROOTS),inP=ids=>'('+ids.map(id=>`'${id}' in parents`).join(' or ')+')';
+ const folders=await dq(`${inP(roots.map(r=>r[1]))} and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+ const ids=[...roots.map(r=>r[1]),...folders.map(f=>f.id)];let vids=[];
+ for(let i=0;i<ids.length;i+=25)vids=vids.concat(await dq(`${inP(ids.slice(i,i+25))} and mimeType contains 'video/' and trashed=false`));
+ const by={};vids.forEach(v=>(v.parents||[]).forEach(p=>(by[p]=by[p]||[]).push(v)));
+ const order=a=>(SORT==='name'?a.sort((x,y)=>x.name.localeCompare(y.name,undefined,{numeric:true})):a.sort((x,y)=>(y.createdTime||'').localeCompare(x.createdTime||''))).map(x=>x.id);
+ const out=[];
+ roots.forEach(([c,rid],ri)=>{
+  folders.filter(f=>(f.parents||[]).includes(rid)).forEach(f=>{const v=by[f.id];if(!v||!v.length)return;
+   const k=ALIAS[norm(f.name)],m=(k!=null&&W[k]&&W[k][0]===c)?W[k]:null;
+   let h=0;for(const ch of f.name)h=(h*31+ch.charCodeAt(0))>>>0;
+   out.push({s:[ri,m?k:500,f.name],r:[c,m?m[1]:tidy(f.name),m?m[2]:(c==='ai'?'AI-generated videos.':'Edited videos.'),order(v),m?m[4]:(c==='ai'?'film':'tv'),m?m[5]:PAL[h%PAL.length]]});});
+  const loose=by[rid];if(loose&&loose.length)out.push({s:[ri,999,''],r:[c,c==='ai'?'More AI Videos':'More Edited Videos',c==='ai'?'More AI-generated work.':'More edited work.',order(loose),c==='ai'?'film':'tv',c==='ai'?'#7b2ff7,#4fc3f7':'#e08a2c,#dd2476']});});
+ out.sort((a,b)=>a.s[0]-b.s[0]||a.s[1]-b.s[1]||a.s[2].localeCompare(b.s[2]));
+ return out.map(x=>x.r);}
+const CK='jdi-drive-videos-v1';let cached=null;
+if(DRIVE_KEY){try{const j=JSON.parse(localStorage.getItem(CK)||'null');if(j&&j.list&&j.list.length)cached=j.list;}catch(e){}}
 const M=document.getElementById('modal'),pf=document.getElementById('pf'),ml=document.getElementById('ml');
 let cur=null,idx=0;
 function show(k){idx=(k+cur[3].length)%cur[3].length;pf.src=PV(cur[3][idx]);
  ml.querySelectorAll('.vi').forEach((b,j)=>b.classList.toggle('on',j===idx));
  document.getElementById('mn').textContent=`Video ${idx+1} of ${cur[3].length}`;
  const on=ml.querySelector('.vi.on');if(on){ml.scrollTo({top:on.offsetTop-ml.clientHeight/2+on.offsetHeight/2,left:on.offsetLeft-ml.clientWidth/2+on.offsetWidth/2,behavior:'smooth'});}}
-function openCat(i){cur=W[i];document.getElementById('mt').firstChild.textContent=cur[1];
+function openCat(i){cur=LIST[i];document.getElementById('mt').firstChild.textContent=cur[1];
  document.getElementById('mc').textContent=cur[3].length+' video'+(cur[3].length>1?'s':'');
  ml.innerHTML=cur[3].map((id,j)=>`<button class="vi" data-j="${j}"><span class="t" style="background-image:url('${TH(id)}')"></span>Video ${j+1}</button>`).join('');
  ml.querySelectorAll('.vi').forEach(b=>b.onclick=()=>show(+b.dataset.j));
@@ -469,7 +517,8 @@ function openCat(i){cur=W[i];document.getElementById('mt').firstChild.textConten
  document.querySelector('.mmain').style.gridTemplateColumns=one?'minmax(0,1fr)':'';
  M.classList.add('on');document.body.style.overflow='hidden';show(0);}
 function closeM(){M.classList.remove('on');pf.src='about:blank';document.body.style.overflow='';}
-grid.querySelectorAll('.card').forEach(b=>b.onclick=()=>openCat(+b.dataset.i));
+render(cached||W);
+if(DRIVE_KEY)syncDrive().then(list=>{if(!list.length)return;if(JSON.stringify(list)!==JSON.stringify(LIST))render(list);try{localStorage.setItem(CK,JSON.stringify({t:Date.now(),list}));}catch(e){}}).catch(e=>console.warn('[portfolio] Drive sync failed, showing saved list instead.',e));
 document.getElementById('mx').onclick=closeM;
 M.onclick=e=>{if(e.target===M)closeM();};
 document.getElementById('pv').onclick=()=>show(idx-1);
@@ -477,7 +526,7 @@ document.getElementById('nx').onclick=()=>show(idx+1);
 document.addEventListener('keydown',e=>{if(!M.classList.contains('on'))return;if(e.key==='Escape')closeM();if(e.key==='ArrowRight')show(idx+1);if(e.key==='ArrowLeft')show(idx-1);});
 document.querySelectorAll('.f').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('.f').forEach(x=>x.classList.remove('on'));b.classList.add('on');
- document.querySelectorAll('.card').forEach(el=>el.style.display=(b.dataset.f==='all'||el.dataset.c===b.dataset.f)?'':'none');
+ curF=b.dataset.f;applyF();
 });
 document.querySelectorAll('.copy').forEach(b=>b.onclick=async()=>{
  try{await navigator.clipboard.writeText(b.dataset.c);b.textContent='Copied!';}catch(e){b.textContent='Select & copy';}
@@ -503,8 +552,7 @@ document.querySelectorAll('[data-n]').forEach(el=>so.observe(el));
 const words=['AI Videos','Scroll-Stopping Ads','UGC Content','Short-Form Reels','3D Animations','AI Dramas'],ty=document.getElementById('typed');
 if(ty&&!R){let w=0,c=ty.textContent.length,del=true;function tick(){const word=words[w];if(del){c--;ty.textContent=word.slice(0,c);if(c===0){del=false;w=(w+1)%words.length;}setTimeout(tick,45);}else{const nw=words[w];c++;ty.textContent=nw.slice(0,c);if(c===nw.length){del=true;setTimeout(tick,1800);}else setTimeout(tick,85);}}setTimeout(tick,2200);}
 // card tilt
-if(!R&&matchMedia('(hover:hover)').matches){document.querySelectorAll('.card').forEach(c=>{c.addEventListener('mousemove',e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;c.style.transform=`perspective(800px) rotateY(${x*10}deg) rotateX(${-y*10}deg) translateY(-4px)`;});c.addEventListener('mouseleave',()=>{c.style.transform='';});});
-document.querySelectorAll(".wmc").forEach(t=>t.addEventListener("mousemove",e=>{const r=t.getBoundingClientRect();t.style.setProperty("--mx",(e.clientX-r.left)+"px");t.style.setProperty("--my",(e.clientY-r.top)+"px");}));
+if(!R&&matchMedia('(hover:hover)').matches){document.querySelectorAll(".wmc").forEach(t=>t.addEventListener("mousemove",e=>{const r=t.getBoundingClientRect();t.style.setProperty("--mx",(e.clientX-r.left)+"px");t.style.setProperty("--my",(e.clientY-r.top)+"px");}));
 // photo parallax
 const ph=document.querySelector('.photo');addEventListener('mousemove',e=>{const x=e.clientX/innerWidth-.5,y=e.clientY/innerHeight-.5;ph.style.translate=`${x*-18}px ${y*-18}px`;});}
 })();
