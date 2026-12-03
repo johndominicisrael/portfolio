@@ -138,7 +138,7 @@ footer{padding:34px 0;text-align:center;color:var(--muted);font-size:13px;border
 .player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .list{background:var(--navy2);position:relative;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;border-left:1px solid var(--line);max-height:74vh}
 .vi{display:flex;gap:10px;align-items:center;background:var(--card);border:1.5px solid transparent;border-radius:10px;padding:6px;cursor:pointer;color:#fff;font:600 13.5px Inter;text-align:left}
-.vi:hover{border-color:var(--line)}.vi.on{border-color:var(--orange)}
+.vi .n{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;line-height:1.3}.vi:hover{border-color:var(--line)}.vi.on{border-color:var(--orange)}
 .vi span.t{width:74px;height:46px;border-radius:6px;background:#0b111a center/cover no-repeat;flex-shrink:0;position:relative}
 .vi.on span.t::after{content:'▶';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--orange);background:rgba(0,0,0,.45);border-radius:6px;font-size:14px}
 .nav2{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-top:1px solid var(--line);gap:10px}
@@ -469,7 +469,8 @@ const esc=t=>String(t).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;
 const tidy=t=>String(t).toLowerCase().replace(/(^|[\s\/\-])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches,HOV=matchMedia('(hover:hover)').matches;
 const rio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('vis');rio.unobserve(e.target);}}),{threshold:.12,rootMargin:'0px 0px -40px 0px'});
-let LIST=W,curF='all';
+let LIST=W,curF='all',NAMES={},feedNames={};
+const vname=(id,j)=>NAMES[id]?String(NAMES[id]).replace(/\.(mp4|mov|m4v|webm|avi|mkv|wmv)$/i,'').trim():'Video '+(j+1);
 function applyF(){document.querySelectorAll('.card').forEach(el=>el.style.display=(curF==='all'||el.dataset.c===curF)?'':'none');}
 function render(list){LIST=list;
  grid.innerHTML=list.map(([c,t,d,v,ic,g],i)=>`<button class="card" data-r style="transition-delay:${(i%3)*90}ms" data-c="${c}" data-i="${i}">
@@ -483,7 +484,7 @@ function render(list){LIST=list;
 async function syncDrive(){
  const r=await fetch(DRIVE_FEED,{cache:'no-store'});if(!r.ok)throw new Error('Drive feed '+r.status);
  const j=await r.json(),roots=Object.entries(ROOTS),folders=j.folders||[],vids=j.videos||[];
- const by={};vids.forEach(v=>(v.parents||[]).forEach(p=>(by[p]=by[p]||[]).push(v)));
+ const by={};feedNames={};vids.forEach(v=>{feedNames[v.id]=v.name;(v.parents||[]).forEach(p=>(by[p]=by[p]||[]).push(v));});
  const order=a=>(SORT==='name'?a.sort((x,y)=>x.name.localeCompare(y.name,undefined,{numeric:true})):a.sort((x,y)=>(y.createdTime||'').localeCompare(x.createdTime||''))).map(x=>x.id);
  const out=[];
  roots.forEach(([c,rid],ri)=>{
@@ -495,23 +496,25 @@ async function syncDrive(){
  out.sort((a,b)=>a.s[0]-b.s[0]||a.s[1]-b.s[1]||a.s[2].localeCompare(b.s[2]));
  return out.map(x=>x.r);}
 const CK='jdi-drive-videos-v1';let cached=null;
-if(DRIVE_FEED){try{const j=JSON.parse(localStorage.getItem(CK)||'null');if(j&&j.list&&j.list.length)cached=j.list;}catch(e){}}
+if(DRIVE_FEED){try{const j=JSON.parse(localStorage.getItem(CK)||'null');if(j&&j.list&&j.list.length){cached=j.list;NAMES=j.names||{};}}catch(e){}}
 const M=document.getElementById('modal'),pf=document.getElementById('pf'),ml=document.getElementById('ml');
 let cur=null,idx=0;
 function show(k){idx=(k+cur[3].length)%cur[3].length;pf.src=PV(cur[3][idx]);
  ml.querySelectorAll('.vi').forEach((b,j)=>b.classList.toggle('on',j===idx));
- document.getElementById('mn').textContent=`Video ${idx+1} of ${cur[3].length}`;
+ const n=cur[3].length;document.getElementById('mn').textContent=`${idx+1} of ${n}`;
+ document.getElementById('mc').textContent=(n>1?n+' videos · ':'')+vname(cur[3][idx],idx);
+ pf.title=vname(cur[3][idx],idx);
  const on=ml.querySelector('.vi.on');if(on){ml.scrollTo({top:on.offsetTop-ml.clientHeight/2+on.offsetHeight/2,left:on.offsetLeft-ml.clientWidth/2+on.offsetWidth/2,behavior:'smooth'});}}
 function openCat(i){cur=LIST[i];document.getElementById('mt').firstChild.textContent=cur[1];
  document.getElementById('mc').textContent=cur[3].length+' video'+(cur[3].length>1?'s':'');
- ml.innerHTML=cur[3].map((id,j)=>`<button class="vi" data-j="${j}"><span class="t" style="background-image:url('${TH(id)}')"></span>Video ${j+1}</button>`).join('');
+ ml.innerHTML=cur[3].map((id,j)=>`<button class="vi" data-j="${j}"><span class="t" style="background-image:url('${TH(id)}')"></span><span class="n" title="${esc(vname(id,j))}">${esc(vname(id,j))}</span></button>`).join('');
  ml.querySelectorAll('.vi').forEach(b=>b.onclick=()=>show(+b.dataset.j));
  const one=cur[3].length<2;document.querySelector('.nav2').style.display=one?'none':'';ml.style.display=one?'none':'';
  document.querySelector('.mmain').style.gridTemplateColumns=one?'minmax(0,1fr)':'';
  M.classList.add('on');document.body.style.overflow='hidden';show(0);}
 function closeM(){M.classList.remove('on');pf.src='about:blank';document.body.style.overflow='';}
 render(cached||W);
-if(DRIVE_FEED)syncDrive().then(list=>{if(!list.length)return;if(JSON.stringify(list)!==JSON.stringify(LIST))render(list);try{localStorage.setItem(CK,JSON.stringify({t:Date.now(),list}));}catch(e){}}).catch(e=>console.warn('[portfolio] Drive sync failed, showing saved list instead.',e));
+if(DRIVE_FEED)syncDrive().then(list=>{if(!list.length)return;NAMES=feedNames;if(JSON.stringify(list)!==JSON.stringify(LIST))render(list);try{localStorage.setItem(CK,JSON.stringify({t:Date.now(),list,names:NAMES}));}catch(e){}}).catch(e=>console.warn('[portfolio] Drive sync failed, showing saved list instead.',e));
 document.getElementById('mx').onclick=closeM;
 M.onclick=e=>{if(e.target===M)closeM();};
 document.getElementById('pv').onclick=()=>show(idx-1);
