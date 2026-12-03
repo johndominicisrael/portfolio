@@ -6,6 +6,10 @@
 <title>John Dominic Israel – AI Video Editor Portfolio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://drive.google.com">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://lh3.googleusercontent.com">
+<link rel="dns-prefetch" href="https://youtube.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600;700;800&family=Playfair+Display:wght@700&family=Montserrat:wght@300;800&family=DM+Serif+Display:ital@0;1&family=Outfit:wght@300;700;800&family=Space+Grotesk:wght@700&family=Archivo+Black&display=swap" rel="stylesheet">
 <style>
 :root{--navy:#0f1722;--navy2:#16202c;--card:#1b2735;--line:#263445;--orange:#e08a2c;--orange2:#f0b46e;--text:#e6ebf1;--muted:#9aa7b6}
@@ -136,6 +140,13 @@ footer{padding:34px 0;text-align:center;color:var(--muted);font-size:13px;border
 .mmain{background:#000;display:grid;grid-template-columns:minmax(0,1fr) 230px;min-height:0;flex:1}
 .player{background:#000;position:relative;aspect-ratio:16/9;max-height:74vh;width:100%;min-width:0;align-self:center}
 .player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.player iframe.pre{visibility:hidden;pointer-events:none}
+.pload{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#000 center/contain no-repeat;color:#fff;font:600 13px Inter;transition:opacity .35s;pointer-events:none}
+.pload::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.pload i{position:relative;width:42px;height:42px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:var(--orange);animation:pspin .8s linear infinite}
+.pload span{position:relative;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.pload.off{opacity:0}
+@keyframes pspin{to{transform:rotate(360deg)}}
 .list{background:var(--navy2);position:relative;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;border-left:1px solid var(--line);max-height:74vh}
 .vi{display:flex;gap:10px;align-items:center;background:var(--card);border:1.5px solid transparent;border-radius:10px;padding:6px;cursor:pointer;color:#fff;font:600 13.5px Inter;text-align:left}
 .vi .n{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;line-height:1.3}.vi:hover{border-color:var(--line)}.vi.on{border-color:var(--orange)}
@@ -477,6 +488,7 @@ function render(list){LIST=list;
  <div class="thumb" style="background:linear-gradient(135deg,${g})"><img class="tn" src="${TH(v[0])}" alt="" loading="lazy" onerror="this.remove()"><span class="lbl">${c==='ai'?'AI Video':'Edited'}</span><span class="cnt">${v.length} video${v.length>1?'s':''}</span>${svg(I[ic]?ic:'film')}<span class="play"><svg viewBox="0 0 24 24">${I.play}</svg></span></div>
  <div class="body"><h3>${esc(t)}</h3><p>${esc(d)}</p><span class="open">Watch videos →</span></div></button>`).join('');
  grid.querySelectorAll('.card').forEach(b=>{b.onclick=()=>openCat(+b.dataset.i);rio.observe(b);
+  const warm=()=>{const v=LIST[+b.dataset.i][3][0];if(!document.querySelector(`link[data-w="${v}"]`)){const l=document.createElement('link');l.rel='prefetch';l.href=PV(v);l.dataset.w=v;document.head.appendChild(l);}};b.addEventListener('pointerenter',warm,{once:true});b.addEventListener('touchstart',warm,{once:true,passive:true});
   if(!RM&&HOV){b.addEventListener('mousemove',e=>{const r=b.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;b.style.transform=`perspective(800px) rotateY(${x*10}deg) rotateX(${-y*10}deg) translateY(-4px)`;});b.addEventListener('mouseleave',()=>{b.style.transform='';});}});
  applyF();
  const tot=list.reduce((n,r)=>n+r[3].length,0),st=[...document.querySelectorAll('.stat')].find(x=>/sample videos/i.test(x.textContent))?.querySelector('b');
@@ -499,11 +511,25 @@ const CK='jdi-drive-videos-v1';let cached=null;
 if(DRIVE_FEED){try{const j=JSON.parse(localStorage.getItem(CK)||'null');if(j&&j.list&&j.list.length){cached=j.list;NAMES=j.names||{};}}catch(e){}}
 const M=document.getElementById('modal'),pf=document.getElementById('pf'),ml=document.getElementById('ml');
 let cur=null,idx=0;
-function show(k){idx=(k+cur[3].length)%cur[3].length;pf.src=PV(cur[3][idx]);
+const PL=document.querySelector('.player'),TB=id=>`https://drive.google.com/thumbnail?id=${id}&sz=w1280`;
+pf.remove();
+const cover=document.createElement('div');cover.className='pload off';cover.innerHTML='<i></i><span>Loading video…</span>';PL.appendChild(cover);
+let frames={};
+function frameFor(id){let f=frames[id];if(f)return f;
+ f=document.createElement('iframe');f.allow='autoplay; fullscreen';f.allowFullscreen=true;f.className='pre';f.dataset.ready='0';
+ f.addEventListener('load',()=>{if(f.src==='about:blank')return;f.dataset.ready='1';if(!f.classList.contains('pre'))setTimeout(()=>cover.classList.add('off'),250);});
+ f.src=PV(id);PL.insertBefore(f,cover);frames[id]=f;return f;}
+function dropFrames(keep){Object.keys(frames).forEach(id=>{if(!keep.includes(id)){frames[id].src='about:blank';frames[id].remove();delete frames[id];}});}
+function show(k){const n=cur[3].length;idx=(k+n)%n;const id=cur[3][idx],nextId=n>1?cur[3][(idx+1)%n]:null;
+ dropFrames([id,nextId].filter(Boolean));
+ const f=frameFor(id);f.classList.remove('pre');f.title=vname(id,idx);
+ clearTimeout(window.__pc);
+ if(f.dataset.ready==='1')cover.classList.add('off');
+ else{cover.style.backgroundImage=`url('${TB(id)}')`;cover.classList.remove('off');window.__pc=setTimeout(()=>cover.classList.add('off'),8000);}
+ if(nextId){const g=frameFor(nextId);g.classList.add('pre');}
  ml.querySelectorAll('.vi').forEach((b,j)=>b.classList.toggle('on',j===idx));
- const n=cur[3].length;document.getElementById('mn').textContent=`${idx+1} of ${n}`;
+ document.getElementById('mn').textContent=`${idx+1} of ${n}`;
  document.getElementById('mc').textContent=(n>1?n+' videos · ':'')+vname(cur[3][idx],idx);
- pf.title=vname(cur[3][idx],idx);
  const on=ml.querySelector('.vi.on');if(on){ml.scrollTo({top:on.offsetTop-ml.clientHeight/2+on.offsetHeight/2,left:on.offsetLeft-ml.clientWidth/2+on.offsetWidth/2,behavior:'smooth'});}}
 function openCat(i){cur=LIST[i];document.getElementById('mt').firstChild.textContent=cur[1];
  document.getElementById('mc').textContent=cur[3].length+' video'+(cur[3].length>1?'s':'');
@@ -512,7 +538,7 @@ function openCat(i){cur=LIST[i];document.getElementById('mt').firstChild.textCon
  const one=cur[3].length<2;document.querySelector('.nav2').style.display=one?'none':'';ml.style.display=one?'none':'';
  document.querySelector('.mmain').style.gridTemplateColumns=one?'minmax(0,1fr)':'';
  M.classList.add('on');document.body.style.overflow='hidden';show(0);}
-function closeM(){M.classList.remove('on');pf.src='about:blank';document.body.style.overflow='';}
+function closeM(){M.classList.remove('on');dropFrames([]);cover.classList.add('off');document.body.style.overflow='';}
 render(cached||W);
 if(DRIVE_FEED)syncDrive().then(list=>{if(!list.length)return;NAMES=feedNames;if(JSON.stringify(list)!==JSON.stringify(LIST))render(list);try{localStorage.setItem(CK,JSON.stringify({t:Date.now(),list,names:NAMES}));}catch(e){}}).catch(e=>console.warn('[portfolio] Drive sync failed, showing saved list instead.',e));
 document.getElementById('mx').onclick=closeM;
