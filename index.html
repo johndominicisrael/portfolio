@@ -478,7 +478,7 @@ function render(list){LIST=list;
  grid.querySelectorAll('.card').forEach(b=>{b.onclick=()=>openCat(+b.dataset.i);rio.observe(b);
   if(!RM&&HOV){b.addEventListener('mousemove',e=>{const r=b.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;b.style.transform=`perspective(800px) rotateY(${x*10}deg) rotateX(${-y*10}deg) translateY(-4px)`;});b.addEventListener('mouseleave',()=>{b.style.transform='';});}});
  applyF();
- const tot=list.reduce((n,r)=>n+r[3].length,0),st=document.querySelector('.stat b[data-s="+"]');
+ const tot=list.reduce((n,r)=>n+r[3].length,0),st=[...document.querySelectorAll('.stat')].find(x=>/sample videos/i.test(x.textContent))?.querySelector('b');
  if(st&&list!==W){st.dataset.n=tot;st.textContent=tot+'+';}}
 async function syncDrive(){
  const r=await fetch(DRIVE_FEED,{cache:'no-store'});if(!r.ok)throw new Error('Drive feed '+r.status);
